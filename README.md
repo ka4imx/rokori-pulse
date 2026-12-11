@@ -1,4 +1,4 @@
-# Rokori Pulse (core build, v0.1)
+# Rokori Pulse v0.2
 Unofficial, independent username-availability checker for Rokori. Passing validation does not guarantee registration.
 
 ## Get the EXE
