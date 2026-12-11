@@ -22,16 +22,21 @@ public static class Generator {
 }
 
 public sealed class ApiClient {
+  public event Action<TimeSpan>? RateLimited;
   static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
   static ApiClient() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("RokoriPulse/0.1 (unofficial)");
   public async Task<Result> CheckAsync(string name, string birthday, int timeoutSec, int retries, CancellationToken ct) {
     var url = "https://auth.rokori.com/v2/usernames/validate?username=" + Uri.EscapeDataString(name)
             + "&birthday=" + Uri.EscapeDataString(birthday) + "&context=Signup";
+    int limited = 0;
     for (int attempt = 0; ; attempt++) {
       try {
         using var tcs = CancellationTokenSource.CreateLinkedTokenSource(ct); tcs.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
         using var resp = await Http.GetAsync(url, tcs.Token);
-        if (resp.StatusCode == HttpStatusCode.TooManyRequests || (int)resp.StatusCode >= 500) {
+        if (resp.StatusCode == HttpStatusCode.TooManyRequests) { // never counts as a failure: wait it out, then continue
+          var w = resp.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(Math.Min(60, 5 * ++limited));
+          RateLimited?.Invoke(w); await Task.Delay(w, ct); attempt--; continue; }
+        if ( (int)resp.StatusCode >= 500) {
           if (attempt >= retries) return new(name, Outcome.Error, $"HTTP {(int)resp.StatusCode}", DateTime.Now);
           var wait = resp.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(Math.Pow(2, attempt + 1));
           await Task.Delay(wait, ct); continue;

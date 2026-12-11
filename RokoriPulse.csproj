@@ -9,7 +9,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <AssemblyName>RokoriPulse</AssemblyName>
+    <ApplicationIcon>icon.ico</ApplicationIcon><AssemblyName>RokoriPulse</AssemblyName>
   </PropertyGroup>
   <ItemGroup><Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /></ItemGroup>
+  <ItemGroup><Resource Include="icon.ico" /></ItemGroup>
 </Project>

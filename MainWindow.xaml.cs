@@ -1,5 +1,5 @@
-using System.Collections.ObjectModel; using System.ComponentModel; using System.Windows; using System.Windows.Controls;
-using System.Windows.Data; using System.Windows.Media; using System.Windows.Media.Animation;
+using System.IO; using System.Windows.Controls.Primitives; using System.Collections.ObjectModel; using System.ComponentModel; using System.Windows; using System.Windows.Controls;
+using System.Windows.Data; using System.Windows.Media; using System.Windows.Media.Animation; using System.Windows.Threading;
 namespace RokoriPulse;
 
 public class AvailItem : INotifyPropertyChanged {
@@ -10,7 +10,7 @@ public class AvailItem : INotifyPropertyChanged {
 
 public partial class MainWindow : Window {
   // Public receiving addresses shown on the Donate tab. Paste yours here; empty ones show "Not set".
-  static readonly (string Coin, string Address)[] Wallets = { ("Bitcoin", ""), ("Ethereum", ""), ("Solana", "") };
+  static readonly (string Coin, string Address)[] Wallets = { ("Bitcoin", "bc1pp5e5560ta2645cg66459u2sywct6eacl5rykg29f88uvvsvsp8eq00k6nu"), ("Ethereum", "0x04afe294d28f926000b4b9367e5cd9651c6fbf52"), ("Solana", "H2f1jGJz1FgmmsuaP7A6bBkhuh5WDBUPPEioTZzUzoM7") };
   record Row(string Time, string Name, string Label, Brush Color, string Message);
   readonly Settings S = Settings.Load(); readonly ApiClient _api = new();
   readonly ObservableCollection<Row> _activity = new(); readonly ObservableCollection<AvailItem> _avail = new();
@@ -27,25 +27,29 @@ public partial class MainWindow : Window {
       Stats.Children.Add(Card(sp, new(0, 0, 10, 0))); _stat[k] = v;
     }
     foreach (var m in new[] { "Pattern", "Random", "Name ideas", "My list" }) {
-      var b = new Button { Content = m, Tag = m, Style = (Style)FindResource("Btn"), Padding = new(12, 6) };
+      var b = new Button { Content = m, Tag = m, Style = (Style)FindResource("Btn"), Padding = new(12, 6, 12, 6) };
       b.Click += (_, _) => { S.Mode = m; S.Save(); PaintModes(); }; ModeBar.Children.Add(b);
     }
     PaintModes();
-    foreach (var (icon, page) in new[] { ("◧", "Dashboard"), ("✓", "Available"), ("☰", "My list"), ("◐", "Themes"), ("♥", "Donate"), ("⚙", "Settings") }) {
+    foreach (var (icon, page) in new[] { ("◧", "Dashboard"), ("✓", "Available"), ("☰", "My list"), ("◐", "Themes"), ("♥", "Donate"), ("☷", "History"), ("⚙", "Settings") }) {
       var b = new Button { Content = $"{icon}   {page}", Style = (Style)FindResource("Nav") }; b.Click += (_, _) => Show(page); Nav.Children.Add(b);
     }
+    LogoHost.Content = Brand.Logo(28); _api.RateLimited += d => Toast($"Rate limited, waiting {d.TotalSeconds:0}s");
+    for (int i = 0; i < 60; i++) _buckets.Add(0);
+    new DispatcherTimer(TimeSpan.FromMilliseconds(30), DispatcherPriority.Render, (_, _) => Animate(), Dispatcher).Start();
     Show("Dashboard"); SetupTray();
     new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), System.Windows.Threading.DispatcherPriority.Background, (_, _) => Tick(), Dispatcher).Start();
   }
 
   Brush Res(string k) => (Brush)FindResource(k);
-  Border Card(UIElement c, Thickness m) { var b = new Border { CornerRadius = new(12), Padding = new(16), Margin = m, Child = c }; b.SetResourceReference(Border.BackgroundProperty, "Card"); return b; }
-  void PaintModes() { foreach (Button b in ModeBar.Children) { b.Style = (Style)FindResource((string)b.Tag == S.Mode ? "Primary" : "Btn"); b.Padding = new(12, 6); } }
+  Border Card(UIElement c, Thickness m) => new Border { Style = (Style)FindResource("CardS"), Padding = new(16), Margin = m, Child = c };
+  void PaintModes() { foreach (Button b in ModeBar.Children) { b.Style = (Style)FindResource((string)b.Tag == S.Mode ? "Primary" : "Btn"); b.Padding = new(12, 6, 12, 6); } }
 
   void Show(string page) {
     PageTitle.Text = page; DashPage.Visibility = page == "Dashboard" ? Visibility.Visible : Visibility.Collapsed;
     AvailPage.Visibility = page == "Available" ? Visibility.Visible : Visibility.Collapsed;
-    FormPage.Visibility = page is "Dashboard" or "Available" ? Visibility.Collapsed : Visibility.Visible;
+    HistPage.Visibility = page == "History" ? Visibility.Visible : Visibility.Collapsed; if (page == "History") LoadHistory();
+    FormPage.Visibility = page is "Dashboard" or "Available" or "History" ? Visibility.Collapsed : Visibility.Visible;
     for (int i = 0; i < Nav.Children.Count; i++) { var b = (Button)Nav.Children[i]; if (((string)b.Content).EndsWith(page)) b.SetResourceReference(BackgroundProperty, "Card"); else b.Background = Brushes.Transparent; }
     Form.Children.Clear();
     if (page == "My list") {
@@ -86,8 +90,10 @@ public partial class MainWindow : Window {
       Toggle("Play a sound when a name is available", S.Sound, v => S.Sound = v);
       Toggle("Closing the window keeps it running in the tray", S.TrayOnClose, v => S.TrayOnClose = v);
     }
-    var target = page switch { "Dashboard" => (FrameworkElement)DashPage, "Available" => AvailPage, _ => FormPage };
-    target.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+    var target = page switch { "Dashboard" => (FrameworkElement)DashPage, "Available" => AvailPage, "History" => HistPage, _ => FormPage };
+    target.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
+    var tr = new TranslateTransform(); target.RenderTransform = tr;
+    tr.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
   }
   void Hint(string t) => Form.Children.Add(new TextBlock { Text = t, Foreground = Res("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14) });
   void Section(string t) => Form.Children.Add(new TextBlock { Text = t, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new(0, 14, 0, 8) });
@@ -121,25 +127,60 @@ public partial class MainWindow : Window {
   }
 
   void Add(Result r) {
-    _total++; _n[r.Outcome] = _n.GetValueOrDefault(r.Outcome) + 1;
+    _total++; _bucket++; _n[r.Outcome] = _n.GetValueOrDefault(r.Outcome) + 1;
     var (label, color) = r.Outcome switch { Outcome.Available => ("AVAILABLE", "#3DDC84"), Outcome.Taken => ("TAKEN", "#FF6B6B"), Outcome.Invalid => ("INVALID", "#FFB547"), _ => ("ERROR", "#8A8F98") };
-    _activity.Insert(0, new(r.At.ToString("HH:mm:ss"), r.Name, label, (Brush)new BrushConverter().ConvertFrom(color)!, r.Message));
+    _activity.Insert(0, new(r.At.ToString("HH:mm:ss"), r.Name, label, ColorFor(label), r.Message));
     if (_activity.Count > 500) _activity.RemoveAt(500);
     if (r.Outcome == Outcome.Available) {
       _avail.Insert(0, new AvailItem { Name = r.Name, Found = r.At.ToString("MMM d, HH:mm"), Fav = S.Favorites.Contains(r.Name) });
       if (S.Sound) System.Media.SystemSounds.Asterisk.Play();
-      if (!IsVisible) _tray?.ShowBalloonTip(3000, "Available", r.Name, System.Windows.Forms.ToolTipIcon.Info);
-      _stat["Available"].BeginAnimation(OpacityProperty, new DoubleAnimation(.3, 1, TimeSpan.FromMilliseconds(400)));
+      Pop("✓ Available", r.Name, true);
+      var sc = new ScaleTransform(1, 1); _stat["Available"].RenderTransform = sc; _stat["Available"].RenderTransformOrigin = new(0, .5);
+      var pop = new DoubleAnimation(1.35, 1, TimeSpan.FromMilliseconds(450)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut } };
+      sc.BeginAnimation(ScaleTransform.ScaleXProperty, pop); sc.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
     }
     try { Directory.CreateDirectory(Settings.Dir); File.AppendAllText(Path.Combine(Settings.Dir, "history.csv"), $"{r.At:o},{r.Name},{label},\"{r.Message.Replace("\"", "'")}\"\n"); } catch { }
   }
 
+  readonly Dictionary<string, double> _shown = new(), _target = new(); readonly List<int> _buckets = new(); int _bucket, _ticks; List<Row> _hist = new();
   void Tick() {
-    _stat["Checked"].Text = _total.ToString(); _stat["Available"].Text = _n.GetValueOrDefault(Outcome.Available).ToString();
-    _stat["Taken"].Text = _n.GetValueOrDefault(Outcome.Taken).ToString(); _stat["Invalid"].Text = _n.GetValueOrDefault(Outcome.Invalid).ToString();
-    _stat["Errors"].Text = _n.GetValueOrDefault(Outcome.Error).ToString();
+    _target["Checked"] = _total; _target["Available"] = _n.GetValueOrDefault(Outcome.Available); _target["Taken"] = _n.GetValueOrDefault(Outcome.Taken);
+    _target["Invalid"] = _n.GetValueOrDefault(Outcome.Invalid); _target["Errors"] = _n.GetValueOrDefault(Outcome.Error);
     if (_cts is { IsCancellationRequested: false }) { var el = DateTime.Now - _start;
-      _stat["Session"].Text = el.ToString(@"hh\:mm\:ss"); _stat["Per min"].Text = (el.TotalMinutes > 0 ? _total / el.TotalMinutes : 0).ToString("0.0"); }
+      _stat["Session"].Text = el.ToString(@"hh\:mm\:ss"); _target["Per min"] = el.TotalMinutes > 0 ? _total / el.TotalMinutes : 0; }
+    if (++_ticks % 10 == 0) { _buckets.RemoveAt(0); _buckets.Add(_bucket); _bucket = 0; DrawChart(); }
+  }
+  // Counts glide toward their new value instead of jumping.
+  void Animate() {
+    foreach (var (k, t) in _target) { var v = _shown.GetValueOrDefault(k); if (v == t) continue;
+      v += (t - v) * .2; if (Math.Abs(t - v) < .05) v = t; _shown[k] = v;
+      _stat[k].Text = k == "Per min" ? v.ToString("0.0") : Math.Round(v).ToString(); }
+  }
+  void Chart_Resized(object s, SizeChangedEventArgs e) => DrawChart();
+  void DrawChart() {
+    double w = Chart.ActualWidth, h = Chart.ActualHeight; if (w < 10 || _buckets.Count == 0) return;
+    int max = Math.Max(1, _buckets.Max()); var pts = new PointCollection();
+    for (int i = 0; i < _buckets.Count; i++) pts.Add(new(i * w / (_buckets.Count - 1), h - 4 - _buckets[i] * (h - 16) / max));
+    ChartLine.Points = pts; var f = pts.Clone(); f.Add(new(w, h)); f.Add(new(0, h)); ChartFill.Points = f;
+  }
+  static Brush ColorFor(string l) => (Brush)new BrushConverter().ConvertFrom(l switch { "AVAILABLE" => "#3DDC84", "TAKEN" => "#FF6B6B", "INVALID" => "#FFB547", _ => "#8A8F98" })!;
+  void LoadHistory() {
+    _hist = new(); var f = Path.Combine(Settings.Dir, "history.csv");
+    try { if (File.Exists(f)) foreach (var l in File.ReadLines(f).Reverse().Take(20000)) { var p = l.Split(',', 4);
+        if (p.Length == 4 && DateTime.TryParse(p[0], out var t)) _hist.Add(new(t.ToString("MM/dd HH:mm"), p[1], p[2], ColorFor(p[2]), p[3].Trim('"'))); } } catch { }
+    HistList.ItemsSource = _hist; HistSearch_Changed(this, null!);
+  }
+  void HistSearch_Changed(object s, TextChangedEventArgs e) { var q = HistSearch.Text.Trim();
+    CollectionViewSource.GetDefaultView(_hist).Filter = o => q == "" || ((Row)o).Name.Contains(q, StringComparison.OrdinalIgnoreCase) || ((Row)o).Label.Contains(q, StringComparison.OrdinalIgnoreCase); }
+  void Pop(string title, string msg, bool good = false) {
+    var sp = new StackPanel(); sp.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = good ? ColorFor("AVAILABLE") : Res("Text") });
+    if (msg != "") sp.Children.Add(new TextBlock { Text = msg, FontSize = 15, FontFamily = new("Cascadia Mono, Consolas"), Margin = new(0, 3, 0, 0) });
+    var b = Card(sp, new(0, 8, 0, 0)); var tt = new TranslateTransform(340, 0); b.RenderTransform = tt; Toasts.Children.Add(b);
+    if (Toasts.Children.Count > 4) Toasts.Children.RemoveAt(0);
+    tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(340, 0, TimeSpan.FromMilliseconds(380)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .3 } });
+    var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(good ? 5 : 3) };
+    timer.Tick += (_, _) => { timer.Stop(); var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250)); a.Completed += (_, _) => Toasts.Children.Remove(b); b.BeginAnimation(OpacityProperty, a); };
+    timer.Start();
   }
 
   void SetState(string st, bool running) {
@@ -151,7 +192,7 @@ public partial class MainWindow : Window {
     else { _run.Set(); PauseBtn.Content = "❚❚  Pause"; StatusText.Text = "● Checking"; }
   }
   void Stop_Click(object s, RoutedEventArgs e) { _cts?.Cancel(); _run.Set(); }
-  void Toast(string msg) { StatusText.Text = "● " + msg; StatusPill.BeginAnimation(OpacityProperty, new DoubleAnimation(.2, 1, TimeSpan.FromMilliseconds(300))); }
+  void Toast(string msg) => Pop(msg, "");
 
   void CopyAll_Click(object s, RoutedEventArgs e) { if (_avail.Count > 0) { Clipboard.SetText(string.Join(Environment.NewLine, _avail.Select(a => a.Name))); Toast($"Copied {_avail.Count} names"); } }
   void CopyOne_Click(object s, RoutedEventArgs e) { var n = (string)((Button)s).Tag; Clipboard.SetText(n); Toast($"Copied {n}"); }
@@ -168,7 +209,7 @@ public partial class MainWindow : Window {
   }
 
   void SetupTray() {
-    _tray = new() { Icon = System.Drawing.SystemIcons.Application, Text = "Rokori Pulse", Visible = true };
+    _tray = new() { Icon = new System.Drawing.Icon(Application.GetResourceStream(new Uri("pack://application:,,,/icon.ico")).Stream), Text = "Rokori Pulse", Visible = true };
     _tray.DoubleClick += (_, _) => Restore();
     _tray.ContextMenuStrip = new(); _tray.ContextMenuStrip.Items.Add("Open", null, (_, _) => Restore());
     _tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => { _quitting = true; Close(); });

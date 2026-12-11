@@ -1,4 +1,4 @@
-using System.Text.Json; using System.Windows; using System.Windows.Media;
+using System.IO; using System.Text.Json; using System.Windows; using System.Windows.Media;
 namespace RokoriPulse;
 public class Settings {
   public string Theme { get; set; } = "Violet"; public string Accent { get; set; } = "";
@@ -24,6 +24,12 @@ public static class Theme {
     var p = Presets.GetValueOrDefault(preset) ?? Presets["Violet"]; var keys = new[] { "Bg", "Side", "Card", "Line", "Accent" };
     for (int i = 0; i < 5; i++) Set(keys[i], i == 4 && IsHex(accent) ? accent : p[i]);
     var a = (Color)ColorConverter.ConvertFromString(IsHex(accent) ? accent : p[4]);
+    var r = Application.Current.Resources; Color A(byte al) => Color.FromArgb(al, a.R, a.G, a.B);
+    r["Glow"] = new System.Windows.Media.Effects.DropShadowEffect { Color = a, BlurRadius = 22, ShadowDepth = 0, Opacity = .55 };
+    r["CardGlow"] = new System.Windows.Media.Effects.DropShadowEffect { Color = a, BlurRadius = 30, ShadowDepth = 0, Opacity = .12 };
+    r["CardEdge"] = new LinearGradientBrush(A(0x66), ((SolidColorBrush)r["Line"]).Color, 45);
+    r["BgGlow"] = new RadialGradientBrush(A(0x38), A(0));
+    r["AccentFade"] = new LinearGradientBrush(A(0x55), A(0), 90);
     Application.Current.Resources["OnAccent"] = new SolidColorBrush(a.R * .3 + a.G * .59 + a.B * .11 > 160 ? Colors.Black : Colors.White);
   }
   static void Set(string k, string hex) => Application.Current.Resources[k] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
