@@ -18,7 +18,7 @@ public partial class MainWindow : Window {
       Stats.Children.Add(new Border { Background = (Brush)FindResource("Card"), CornerRadius = new CornerRadius(12), Padding = new Thickness(16), Margin = new Thickness(0, 0, 10, 0), Child = sp });
       _stat[k] = v;
     }
-    new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), default, (_, _) => Tick(), Dispatcher).Start();
+    new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), System.Windows.Threading.DispatcherPriority.Background, (_, _) => Tick(), Dispatcher).Start();
   }
 
   async void Start_Click(object s, RoutedEventArgs e) {
