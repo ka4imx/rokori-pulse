@@ -4,7 +4,7 @@ public class Settings {
   public string Theme { get; set; } = "Violet"; public string Accent { get; set; } = "";
   public string Mode { get; set; } = "Pattern"; public string Pattern { get; set; } = "CVCVC"; public int Length { get; set; } = 5;
   public string Prefix { get; set; } = ""; public string Suffix { get; set; } = ""; public double Interval { get; set; } = 1.5;
-  public string Birthday { get; set; } = "2000-01-01"; public int Timeout { get; set; } = 10; public string Word { get; set; } = ""; public string WordPos { get; set; } = "Start"; public int Threads { get; set; } = 2; public int Retries { get; set; } = 4;
+  public string Birthday { get; set; } = "2000-01-01"; public int Timeout { get; set; } = 10; public string Word { get; set; } = ""; public string WordPos { get; set; } = "Start"; public int LenMax { get; set; } = 0; public int Threads { get; set; } = 2; public int Retries { get; set; } = 4;
   public bool Sound { get; set; } = true; public bool TrayOnClose { get; set; } = true; public string MyList { get; set; } = "";
   public List<string> Favorites { get; set; } = new();
   public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RokoriPulse");

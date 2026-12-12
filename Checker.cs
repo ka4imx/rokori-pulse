@@ -81,6 +81,10 @@ public static class Words {
     if (st != null) using (var rd = new StreamReader(st)) { string? l; while ((l = rd.ReadLine()) != null) { l = l.Trim().ToLowerInvariant(); if (l.Length is >= 3 and <= 20 && l.All(char.IsAsciiLetter)) all.Add(l); } }
     var r = Random.Shared; _by = all.GroupBy(w => w.Length).ToDictionary(g => g.Key, g => new Queue<string>(g.OrderBy(_ => r.Next())));
   }
+  // Range version: picks randomly among the lengths in [min, max] that still have unused words.
+  public static string? Next(int min, int max) { lock (L) {
+    if (_by == null) return null; var ok = Enumerable.Range(min, Math.Max(1, max - min + 1)).Where(l => _by.GetValueOrDefault(l) is { Count: > 0 }).ToList();
+    return ok.Count == 0 ? null : _by[ok[Random.Shared.Next(ok.Count)]].Dequeue(); } }
   public static string? Next(int len) { lock (L) {
     if (_by == null) return null; var q = _by.GetValueOrDefault(len); return q is { Count: > 0 } ? q.Dequeue() : null; } }
 }

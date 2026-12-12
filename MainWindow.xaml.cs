@@ -83,6 +83,7 @@ public partial class MainWindow : Window {
     } else if (page == "Settings") {
       Section("Quick picks");
       Chips("Length", new[] { "3", "4", "5", "6", "7", "8", "10", "12" }, o => S.Length == int.Parse(o), o => S.Length = int.Parse(o));
+      Chips("Max length (checks every length from Length up to this)", new[] { "Same", "4", "5", "6", "8", "10", "12" }, o => S.LenMax == (o == "Same" ? 0 : int.Parse(o)), o => S.LenMax = o == "Same" ? 0 : int.Parse(o));
       Chips("Pattern", new[] { "CVCVC", "CVCV", "CVC", "CCVC", "VCVCV", "CVVC" }, o => S.Pattern == o, o => S.Pattern = o);
       Chips("Threads (parallel checkers)", new[] { "1", "2", "4", "8", "16" }, o => S.Threads == int.Parse(o), o => S.Threads = int.Parse(o));
       Chips("Seconds between checks per thread", new[] { "0", "0.25", "0.5", "1", "2", "5" }, o => S.Interval == double.Parse(o), o => S.Interval = double.Parse(o));
@@ -93,6 +94,7 @@ public partial class MainWindow : Window {
       Field("Your word (for Word mix mode)", S.Word, v => S.Word = v);
       Field("Pattern  (C = consonant, V = vowel, L = any letter, D = digit)", S.Pattern, v => S.Pattern = v);
       Field("Length for Random / Name ideas (3–20)", S.Length.ToString(), v => { if (int.TryParse(v, out var n)) S.Length = Math.Clamp(n, 3, 20); });
+      Field("Max length (0 = same as Length)", S.LenMax.ToString(), v => { if (int.TryParse(v, out var n)) S.LenMax = Math.Clamp(n, 0, 20); });
       Field("Prefix", S.Prefix, v => S.Prefix = v); Field("Suffix", S.Suffix, v => S.Suffix = v);
       Section("Checking");
       Field("Seconds between checks per thread (0 = no wait)", S.Interval.ToString(), v => { if (double.TryParse(v, out var d)) S.Interval = Math.Max(0, d); });
@@ -128,17 +130,17 @@ public partial class MainWindow : Window {
     if (S.Mode == "Word mix" && S.Word.Trim() == "") { Toast("Type your word in Settings first"); return; }
     if (S.Mode is "Dictionary" or "Leet words") { Toast("Loading dictionary..."); await Task.Run(Words.Load); if (Words.Count == 0) { Toast("This build has no dictionary file"); return; } }
     _cts = new(); var ct = _cts.Token; _run.Set(); _start = DateTime.Now; SetState("Checking", true);
-    string? Next() { lock (_gen) { for (int g = 0; g < 1000; g++) { string? n;
+    string? Next() { lock (_gen) { for (int g = 0; g < 1000; g++) { string? n; int len = S.LenMax > S.Length ? Random.Shared.Next(S.Length, S.LenMax + 1) : S.Length;
       switch (S.Mode) {
         case "My list": if (list.Count == 0) return null; n = list.Dequeue(); break;
-        case "Dictionary": n = Words.Next(S.Length); if (n == null) return null; n = S.Prefix + n + S.Suffix; break;
-        case "Random": n = Generator.Make("", S.Length, S.Prefix, S.Suffix); break;
-        case "Name ideas": n = Generator.Pronounceable(S.Length, S.Prefix, S.Suffix); break;
-        case "Word mix": n = Generator.Mix(S.Word, S.WordPos, S.Length); break;
-        case "Repeats": n = Generator.Repeats(S.Length); break;
-        case "Leet words": var lw = Words.Next(S.Length); if (lw == null) return null; n = Generator.Leet(lw); break;
-        case "Alternating": n = Generator.Make(string.Concat(Enumerable.Range(0, S.Length).Select(i => i % 2 == 0 ? 'C' : 'V')), S.Length, S.Prefix, S.Suffix); break;
-        default: n = Generator.Make(S.Pattern, S.Length, S.Prefix, S.Suffix); break; }
+        case "Dictionary": n = Words.Next(S.Length, Math.Max(S.Length, S.LenMax)); if (n == null) return null; n = S.Prefix + n + S.Suffix; break;
+        case "Random": n = Generator.Make("", len, S.Prefix, S.Suffix); break;
+        case "Name ideas": n = Generator.Pronounceable(len, S.Prefix, S.Suffix); break;
+        case "Word mix": n = Generator.Mix(S.Word, S.WordPos, len); break;
+        case "Repeats": n = Generator.Repeats(len); break;
+        case "Leet words": var lw = Words.Next(S.Length, Math.Max(S.Length, S.LenMax)); if (lw == null) return null; n = Generator.Leet(lw); break;
+        case "Alternating": n = Generator.Make(string.Concat(Enumerable.Range(0, len).Select(i => i % 2 == 0 ? 'C' : 'V')), len, S.Prefix, S.Suffix); break;
+        default: n = Generator.Make(S.Pattern, len, S.Prefix, S.Suffix); break; }
       if (n.Length > 20) n = n[..20]; if (_seen.Add(n)) return n; } return null; } }
     var workers = Enumerable.Range(0, Math.Clamp(S.Threads, 1, 32)).Select(_ => Task.Run(async () => {
       try { while (true) { _run.Wait(ct); var name = Next(); if (name == null) break;
