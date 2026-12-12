@@ -1,4 +1,4 @@
-using System.IO; using System.Windows.Controls.Primitives; using System.Collections.ObjectModel; using System.ComponentModel; using System.Windows; using System.Windows.Controls;
+using System.Windows.Input; using System.IO; using System.Windows.Controls.Primitives; using System.Collections.ObjectModel; using System.ComponentModel; using System.Windows; using System.Windows.Controls;
 using System.Windows.Data; using System.Windows.Media; using System.Windows.Media.Animation; using System.Windows.Threading;
 namespace RokoriPulse;
 
@@ -99,7 +99,7 @@ public partial class MainWindow : Window {
             dp.Children.Add(copy);
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = coin, FontWeight = FontWeights.SemiBold });
-            sp.Children.Add(new TextBox { Text = string.IsNullOrWhiteSpace(addr) ? "Not set" : addr, IsReadOnly = true, IsTabStop = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Res("Muted"), FontFamily = new FontFamily("Cascadia Mono"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsReadOnlyCaretVisible = true, Padding = new Thickness(0), Margin = new Thickness(0, 4, 8, 0), Cursor = Cursors.IBeam });
+            sp.Children.Add(new TextBox { Text = string.IsNullOrWhiteSpace(addr) ? "Not set" : addr, IsReadOnly = true, IsTabStop = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Res("Muted"), FontFamily = new FontFamily("Cascadia Mono"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsReadOnlyCaretVisible = true, Padding = new Thickness(0), Margin = new Thickness(0, 4, 8, 0), Cursor = System.Windows.Input.Cursors.IBeam });
             dp.Children.Add(sp);
             Form.Children.Add(Card(dp, new Thickness(0, 0, 0, 10)));
         }
