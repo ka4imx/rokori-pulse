@@ -13,4 +13,5 @@
   </PropertyGroup>
   <ItemGroup><Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /></ItemGroup>
   <ItemGroup><Resource Include="icon.ico" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="words.txt" LogicalName="words.txt" Condition="Exists('words.txt')" /></ItemGroup>
 </Project>
