@@ -9,14 +9,29 @@ public class AvailItem : INotifyPropertyChanged {
 }
 
 public partial class MainWindow : Window {
-  // Public receiving addresses shown on the Donate tab. Paste yours here; empty ones show "Not set".
-  static readonly (string Coin, string Address)[] Wallets = { ("Bitcoin", "bc1pp5e5560ta2645cg66459u2sywct6eacl5rykg29f88uvvsvsp8eq00k6nu"), ("Ethereum", "0x04afe294d28f926000b4b9367e5cd9651c6fbf52"), ("Solana", "H2f1jGJz1FgmmsuaP7A6bBkhuh5WDBUPPEioTZzUzoM7") };
-  record Row(string Time, string Name, string Label, Brush Color, string Message);
-  readonly Settings S = Settings.Load(); readonly ApiClient _api = new();
-  readonly ObservableCollection<Row> _activity = new(); readonly ObservableCollection<AvailItem> _avail = new();
-  readonly HashSet<string> _seen = new(); readonly Dictionary<string, TextBlock> _stat = new(); readonly Dictionary<Outcome, int> _n = new();
-  readonly ManualResetEventSlim _run = new(true); CancellationTokenSource? _cts; DateTime _start; int _total; bool _quitting;
-  System.Windows.Forms.NotifyIcon? _tray;
+    // Public receiving addresses shown on the Donate tab.
+    static readonly (string Coin, string Address)[] Wallets = { ("Bitcoin", "bc1pp5e5560ta2645cg66459u2sywct6eacl5rykg29f88uvvsvsp8eq00k6nu"), ("Ethereum", "0x04afe294d28f926000b4b9367e5cd9651c6fbf52"), ("Solana", "H2f1jGJz1FgmmsuaP7A6bBkhuh5WDBUPPEioTZzUzoM7") };
+    record Row(string Time, string Name, string Label, Brush Color, string Message);
+    readonly Settings S = Settings.Load(); readonly ApiClient _api = new();
+    readonly ObservableCollection<Row> _activity = new(); readonly ObservableCollection<AvailItem> _avail = new();
+    readonly HashSet<string> _seen = new(); readonly Dictionary<string, TextBlock> _stat = new(); readonly Dictionary<Outcome, int> _n = new();
+    readonly ManualResetEventSlim _run = new(true); CancellationTokenSource? _cts; DateTime _start; int _total; bool _quitting;
+    System.Windows.Forms.NotifyIcon? _tray;
+
+    private static async Task CopyToClipboard(string text) {
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Clipboard text cannot be empty.");
+        Exception? lastError = null;
+        for (int attempt = 0; attempt < 5; attempt++) {
+            try {
+                Clipboard.SetText(text);
+                return;
+            } catch (System.Runtime.InteropServices.ExternalException ex) {
+                lastError = ex;
+                await Task.Delay(100 * (attempt + 1));
+            }
+        }
+        throw new InvalidOperationException("Unable to access the Windows clipboard.", lastError);
+    }
 
   public MainWindow() {
     InitializeComponent(); Theme.Apply(S.Theme, S.Accent);
@@ -68,14 +83,27 @@ public partial class MainWindow : Window {
       }
       Form.Children.Add(grid); Field("Custom accent (hex)", S.Accent, v => { if (v == "" || Theme.IsHex(v)) { S.Accent = v; Theme.Apply(S.Theme, v); PaintModes(); } });
     } else if (page == "Donate") {
-      Hint("Rokori Pulse is free. If it helps you, a tip keeps it going. Only send on the network named.");
-      foreach (var (coin, addr) in Wallets) {
-        var dp = new DockPanel(); var copy = new Button { Content = "Copy", Style = (Style)FindResource("Btn"), IsEnabled = addr != "" };
-        copy.Click += (_, _) => { Clipboard.SetText(addr); Toast($"{coin} address copied"); }; DockPanel.SetDock(copy, Dock.Right); dp.Children.Add(copy);
-        var sp = new StackPanel(); sp.Children.Add(new TextBlock { Text = coin, FontWeight = FontWeights.SemiBold });
-        sp.Children.Add(new TextBlock { Text = addr == "" ? "Not set" : addr, Foreground = Res("Muted"), FontFamily = new("Cascadia Mono, Consolas"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 0) });
-        dp.Children.Add(sp); Form.Children.Add(Card(dp, new(0, 0, 0, 10)));
-      }
+        Hint("Rokori Pulse is free. If it helps you, a tip keeps it going. Only send on the network named.");
+        foreach (var (coin, addr) in Wallets) {
+            var dp = new DockPanel();
+            var copy = new Button { Content = "Copy", Style = (Style)FindResource("Btn"), IsEnabled = !string.IsNullOrWhiteSpace(addr), VerticalAlignment = VerticalAlignment.Center };
+            copy.Click += async (_, _) => {
+                try {
+                    await CopyToClipboard(addr);
+                    Toast($"{coin} address copied!");
+                } catch {
+                    Toast("Couldn't access clipboard. Try again.");
+                }
+            };
+            DockPanel.SetDock(copy, Dock.Right);
+            dp.Children.Add(copy);
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = coin, FontWeight = FontWeights.SemiBold });
+            sp.Children.Add(new TextBox { Text = string.IsNullOrWhiteSpace(addr) ? "Not set" : addr, IsReadOnly = true, IsTabStop = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Res("Muted"), FontFamily = new FontFamily("Cascadia Mono"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsReadOnlyCaretVisible = true, Padding = new Thickness(0), Margin = new Thickness(0, 4, 8, 0), Cursor = Cursors.IBeam });
+            dp.Children.Add(sp);
+            Form.Children.Add(Card(dp, new Thickness(0, 0, 0, 10)));
+        }
+    }
     } else if (page == "Settings") {
       Section("Generator");
       Field("Pattern  (C = consonant, V = vowel, L = any letter, D = digit)", S.Pattern, v => S.Pattern = v);
