@@ -103,7 +103,6 @@ public partial class MainWindow : Window {
             dp.Children.Add(sp);
             Form.Children.Add(Card(dp, new Thickness(0, 0, 0, 10)));
         }
-    }
     } else if (page == "Settings") {
       Section("Generator");
       Field("Pattern  (C = consonant, V = vowel, L = any letter, D = digit)", S.Pattern, v => S.Pattern = v);
